@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feliz Natal 3D | Fox &amp; Python Tree</title>
+    <!-- Tailwind CSS para layout responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fontes Inter e JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0d0d12;
+            --lilac: #c084fc;
+            --lilac-deep: #a855f7;
+            --gold: #fbbf24;
+            --fox-orange: #f97316;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at top, #1b1628 0%, #0d0d12 58%, #07070a 100%);
+            color: #f3f4f6;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        .font-mono-code {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+        }
+
+        /* Neve 3D em tela cheia */
+        #snow-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Cena 3D principal (Árvore + Raposinha 3D) */
+        #tree-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            touch-action: none;
+        }
+
+        #tree-canvas:active {
+            cursor: grabbing;
+        }
+
+        /* Partículas flutuantes ao clicar na raposa */
+        @keyframes floatUp {
+            0% {
+                opacity: 1;
+                transform: translate(-50%, 0) scale(0.75);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(calc(-50% + var(--drift)), -95px) scale(1.3);
+            }
+        }
+
+        .floating-particle {
+            position: fixed;
+            pointer-events: none;
+            z-index: 50;
+            font-size: 1.4rem;
+            animation: floatUp 1.2s ease-out forwards;
+        }
+
+        /* Botões translúcidos */
+        .btn-glass {
+            background: rgba(26, 26, 36, 0.85);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(192, 132, 252, 0.28);
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .btn-glass:hover {
+            border-color: rgba(251, 191, 36, 0.75);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(192, 132, 252, 0.22);
+        }
+
+        .btn-active {
+            background: linear-gradient(135deg, rgba(192, 132, 252, 0.42), rgba(251, 191, 36, 0.28));
+            border-color: #fbbf24;
+            color: #ffffff;
+        }
+
+        /* Cursor de digitação no Terminal Python */
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+
+        .terminal-cursor {
+            display: inline-block;
+            width: 8px;
+            height: 15px;
+            background: #fbbf24;
+            vertical-align: middle;
+            margin-left: 3px;
+            animation: blink 1s infinite;
+        }
+
+        .modal-backdrop {
+            background: rgba(7, 7, 10, 0.8);
+            backdrop-filter: blur(6px);
+        }
+    </style>
+</head>
+<body class="relative flex flex-col items-center justify-between p-4 sm:p-6">
+
+    <!-- Neve 3D em Tela Cheia -->
+    <canvas id="snow-canvas"></canvas>
+
+    <!-- Cabeçalho estilo Python -->
+    <header class="relative z-10 w-full max-w-4xl flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 rounded-2xl bg-[#14141d]/85 border border-purple-500/20 backdrop-blur-md shadow-xl">
+        <div class="flex items-center gap-3">
+            <div class="flex gap-1.5">
+                <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+                <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+            </div>
+            <h1 class="font-mono-code text-sm sm:text-base font-semibold text-purple-200">
+                <span class="text-amber-400">christmas_tree_3d</span>.<span class="text-purple-400">py</span>
+            </h1>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="toggleViewBtn" type="button" class="btn-glass px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-mono-code text-purple-200 flex items-center gap-1.5">
+                <span>&gt;_</span> <span id="viewBtnLabel">Modo Terminal Python</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="relative w-full max-w-4xl flex-1 flex flex-col items-center justify-center" style="z-index: 2;">
+
+        <!-- Título -->
+        <div class="text-center mb-3">
+            <h2 class="text-2xl sm:text-4xl font-bold tracking-tight bg-gradient-to-r from-amber-200 via-purple-300 to-orange-400 bg-clip-text text-transparent">
+                Feliz Natal a Todos! 🦊✨
+            </h2>
+            <p class="text-xs sm:text-sm text-gray-400 mt-1 font-mono-code">
+                Arraste para girar a cena 3D • clique na raposinha ruiva
+            </p>
+        </div>
+
+        <!-- Card Principal (Cena 3D ou Terminal Python) -->
+        <div id="sceneCard" class="w-full max-w-2xl rounded-3xl bg-[#13131b]/80 border border-purple-500/20 backdrop-blur-md shadow-2xl p-4 sm:p-5 flex flex-col items-center relative overflow-hidden">
+
+            <!-- MODO 3D: Árvore de Natal + Raposinha Ruiva 3D -->
+            <div id="treeView" class="w-full flex flex-col items-center">
+                <div id="foxToast" class="mb-2 px-4 py-1.5 rounded-full bg-orange-500/20 border border-orange-400/40 text-orange-200 text-xs sm:text-sm font-medium transition-opacity duration-300 text-center">
+                    Clique na raposinha 3D para uma surpresa! 🧡
+                </div>
+
+                <!-- Contêiner amplo da cena 3D -->
+                <div class="relative w-full aspect-[4/3.6] sm:aspect-[4/3.3] max-w-[560px] mx-auto">
+                    <canvas id="tree-canvas"></canvas>
+                </div>
+            </div>
+
+            <!-- MODO TERMINAL PYTHON -->
+            <div id="codeView" class="hidden w-full font-mono-code text-xs sm:text-sm bg-[#0b0b10] rounded-2xl p-4 sm:p-5 border border-purple-500/25 overflow-x-auto leading-relaxed text-gray-300">
+                <div class="text-gray-500 mb-3">$ python3 christmas_tree_3d.py</div>
+<pre class="text-xs sm:text-[13px]"><span class="text-purple-400">import</span> math, time
+
+<span class="text-purple-400">class</span> <span class="text-amber-300">CenaNatal3D</span>:
+    <span class="text-purple-400">def</span> <span class="text-sky-300">__init__</span>(self, tema=<span class="text-emerald-300">"lilás_e_dourado"</span>):
+        self.tema = tema
+        self.angulo_y = <span class="text-orange-300">0.0</span>
+        self.arvore = <span class="text-emerald-300">"🎄 espiral cônica 3D"</span>
+        self.raposa = <span class="text-emerald-300">"🦊 raposinha ruiva low-poly 3D"</span>
+
+    <span class="text-purple-400">def</span> <span class="text-sky-300">projetar_ponto</span>(self, x, y, z):
+        cos_a, sin_a = math.cos(self.angulo_y), math.sin(self.angulo_y)
+        xr = x * cos_a - z * sin_a
+        zr = x * sin_a + z * cos_a
+        escala = <span class="text-orange-300">430</span> / (<span class="text-orange-300">430</span> + zr + <span class="text-orange-300">120</span>)
+        <span class="text-purple-400">return</span> xr * escala, y * escala, escala
+
+    <span class="text-purple-400">def</span> <span class="text-sky-300">desejar_feliz_natal</span>(self):
+        <span class="text-purple-400">print</span>(<span class="text-emerald-300">"✨ Feliz Natal para todos! Muita luz e paz! 🦊"</span>)
+
+cena = CenaNatal3D()
+cena.desejar_feliz_natal()
+<span class="text-gray-500">&gt;&gt;&gt; status:</span> <span class="text-emerald-400">"200 OK - Árvore e Raposa 3D em órbita"</span><span class="terminal-cursor"></span></pre>
+            </div>
+        </div>
+
+        <!-- Barra de Controles Interativos -->
+        <div class="relative w-full max-w-3xl mt-5 flex flex-wrap items-center justify-center gap-2.5" style="z-index: 10; pointer-events: auto;">
+            <button type="button" data-theme="classic" class="theme-btn btn-glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2">
+                <span>🎄❤️</span> Clássico
+            </button>
+            <button type="button" data-theme="lilac-gold" class="theme-btn btn-glass btn-active px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2">
+                <span>💜✨</span> Lilás &amp; Dourado
+            </button>
+            <button type="button" data-theme="party" class="theme-btn btn-glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2">
+                <span>🎉🌈</span> Modo Festa
+            </button>
+
+            <button id="toggleSnowBtn" type="button" class="btn-glass btn-active px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2">
+                <span>❄️</span> Neve: ON
+            </button>
+            <button id="toggleGlowBtn" type="button" class="btn-glass btn-active px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2">
+                <span>🌟</span> Brilho: ON
+            </button>
+            <button id="toggleSpinBtn" type="button" class="btn-glass btn-active px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2">
+                <span>🔄</span> Girar: ON
+            </button>
+
+            <button id="openMessageBtn" type="button" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-orange-500 via-amber-500 to-purple-500 text-white shadow-lg hover:opacity-95 hover:scale-[1.03] transition-all flex items-center gap-2 cursor-pointer">
+                <span>🦊💌</span> Mensagem Especial
+            </button>
+        </div>
+    </main>
+
+    <!-- Rodapé -->
+    <footer class="relative z-10 mt-6 text-center text-xs text-gray-500 font-mono-code">
+        Feito com 💜, ☕ e espírito natalino • Assinado pela Raposinha Ruiva 🦊
+    </footer>
+
+    <!-- Modal da Mensagem Especial -->
+    <div id="messageModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+        <div class="w-full max-w-md rounded-3xl bg-[#161620] border border-purple-400/35 p-6 shadow-2xl text-center relative">
+            <button id="closeModalBtn" type="button" class="absolute top-4 right-4 text-gray-400 hover:text-white text-xl leading-none cursor-pointer" aria-label="Fechar">&times;</button>
+            <div class="text-4xl mb-2">🦊🎄</div>
+            <h3 class="text-xl font-bold text-amber-300 mb-3">Feliz Natal para Todos!</h3>
+            <p class="text-sm text-gray-200 leading-relaxed mb-4">
+                Que este Natal ilumine a vida de <span class="text-amber-200 font-semibold">todos</span> com muita luz, paz, boas risadas e momentos inesquecíveis ao lado de quem vocês amam!
+                <br><br>
+                No código da vida e no <span class="text-purple-300 font-mono-code">Python</span>, que cada projeto ganhe vida sem bugs, que a curiosidade sempre traga boas descobertas e que o próximo ano seja repleto de <span class="text-emerald-300 font-mono-code">commits</span> de felicidade e sonhos realizados.
+            </p>
+            <p class="text-xs text-orange-300 font-medium mb-4">
+                Com carinho, da raposinha ruiva 🦊🧡
+            </p>
+            <div class="font-mono-code text-xs bg-[#0d0d14] text-purple-300 p-3 rounded-xl border border-purple-500/20 mb-5">
+                &gt;&gt;&gt; natal.compartilhar(<span class="text-emerald-300">"paz, luz &amp; alegria"</span>)<br>
+                &gt;&gt;&gt; status: <span class="text-emerald-400">"200 OK"</span>
+            </div>
+            <button id="closeModalBtn2" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-amber-500 text-white font-semibold text-sm hover:opacity-95 transition cursor-pointer">
+                Feliz Natal! ✨
+            </button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // ============================================================
+            // Estado Global da Cena
+            // ============================================================
+            let currentTheme = 'lilac-gold';
+            let snowEnabled = true;
+            let glowEnabled = true;
+            let autoSpin = true;
+
+            const themePalettes = {
+                'lilac-gold': {
+                    tree: ['#c084fc', '#e9d5ff', '#fbbf24', '#fef08a', '#ffffff'],
+                    garland: '#fbbf24',
+                    ornaments: ['#c084fc', '#fbbf24', '#f8fafc', '#a855f7']
+                },
+                'classic': {
+                    tree: ['#22c55e', '#16a34a', '#4ade80', '#ef4444', '#fbbf24'],
+                    garland: '#fbbf24',
+                    ornaments: ['#ef4444', '#fbbf24', '#f8fafc', '#dc2626']
+                },
+                'party': {
+                    tree: ['#38bdf8', '#f472b6', '#a3e635', '#fbbf24', '#c084fc', '#fb7185'],
+                    garland: '#f472b6',
+                    ornaments: ['#38bdf8', '#f472b6', '#a3e635', '#fbbf24', '#c084fc']
+                }
+            };
+
+            // ============================================================
+            // 1. Neve 3D em Tela Cheia (#snow-canvas)
+            // ============================================================
+            const snowCanvas = document.getElementById('snow-canvas');
+            const snowCtx = snowCanvas.getContext('2d');
+            let snowflakes = [];
+
+            function resizeSnow() {
+                snowCanvas.width = window.innerWidth;
+                snowCanvas.height = window.innerHeight;
+            }
+
+            function initSnow() {
+                const count = Math.min(130, Math.floor(window.innerWidth / 10));
+                snowflakes = Array.from({ length: count }, () => {
+                    const depth = Math.random();
+                    return {
+                        x: Math.random() * snowCanvas.width,
+                        y: Math.random() * snowCanvas.height,
+                        r: 0.9 + depth * 2.5,
+                        speed: 0.4 + depth * 1.4,
+                        drift: (Math.random() - 0.5) * (0.3 + depth * 0.7),
+                        opacity: 0.25 + depth * 0.6
+                    };
+                });
+            }
+
+            function drawSnow() {
+                snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+                if (snowEnabled) {
+                    for (let i = 0; i < snowflakes.length; i++) {
+                        const f = snowflakes[i];
+                        snowCtx.beginPath();
+                        snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                        snowCtx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
+                        snowCtx.fill();
+
+                        f.y += f.speed;
+                        f.x += f.drift + Math.sin(f.y * 0.015 + i) * 0.2;
+
+                        if (f.y > snowCanvas.height + 8) {
+                            f.y = -8;
+                            f.x = Math.random() * snowCanvas.width;
+                        }
+                        if (f.x > snowCanvas.width + 8) f.x = -8;
+                        if (f.x < -8) f.x = snowCanvas.width + 8;
+                    }
+                }
+                requestAnimationFrame(drawSnow);
+            }
+
+            resizeSnow();
+            initSnow();
+            window.addEventListener('resize', () => {
+                resizeSnow();
+                initSnow();
+                resizeTreeCanvas();
+            });
+            requestAnimationFrame(drawSnow);
+
+            // ============================================================
+            // 2. Motor 3D Unificado: Árvore de Natal + Raposinha Ruiva 3D
+            // ============================================================
+            const treeCanvas = document.getElementById('tree-canvas');
+            const ctx = treeCanvas.getContext('2d');
+
+            let width = 520;
+            let height = 430;
+            let angleY = -0.32;
+            let velocityY = 0.009;
+            let isDragging = false;
+            let dragMoved = false;
+            let lastX = 0;
+            let time = 0;
+
+            // Animação de pulinho e aceno da raposinha 3D
+            let foxBounceTime = 0;
+            let foxScreenBounds = { cx: 0, cy: 0, r: 65 };
+
+            const foxMessages = [
+                'Feliz Natal para todos! Muita luz e paz! 🦊🧡',
+                'Que todos tenham boas risadas e código sem bugs! ✨',
+                'Um abraço quentinho da raposinha ruiva! 💜',
+                'Que o próximo ano realize todos os sonhos! 🌟'
+            ];
+            let foxClickCount = 0;
+
+            function resizeTreeCanvas() {
+                const parent = treeCanvas.parentElement;
+                if (!parent) return;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                width = parent.clientWidth || 500;
+                height = parent.clientHeight || 410;
+                treeCanvas.width = Math.floor(width * dpr);
+                treeCanvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            // Projeção 3D -> 2D com rotação em torno do eixo Y
+            function project(x, y, z) {
+                const cosA = Math.cos(angleY);
+                const sinA = Math.sin(angleY);
+                const xr = x * cosA - z * sinA;
+                const zr = x * sinA + z * cosA;
+                const fov = 460;
+                const scale = fov / (fov + zr + 115);
+                const scaleFit = Math.min(width / 430, height / 340);
+                return {
+                    sx: width / 2 + xr * scale * scaleFit,
+                    sy: height * 0.56 + y * scale * scaleFit,
+                    scale: scale * scaleFit,
+                    z: zr
+                };
+            }
+
+            // Utilitário para sombreamento simples de facetas 3D (luz vinda de cima/frente)
+            function shadeHex(hex, factor) {
+                const num = parseInt(hex.slice(1), 16);
+                let r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+                let g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+                let b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+                return `rgb(${r},${g},${b})`;
+            }
+
+            // Posição base da árvore (levemente à esquerda para destacar a raposinha ao lado)
+            const treeOffsetX = -52;
+            const treeOffsetY = -12;
+
+            const points3D = [];
+
+            // Tronco sutil
+            for (let i = 0; i < 60; i++) {
+                const t = i / 60;
+                const theta = Math.random() * Math.PI * 2;
+                const r = 9 + Math.random() * 5;
+                points3D.push({
+                    type: 'trunk',
+                    x: treeOffsetX + Math.cos(theta) * r,
+                    y: treeOffsetY + 96 + t * 28,
+                    z: Math.sin(theta) * r,
+                    size: 2.2,
+                    phase: Math.random() * Math.PI * 2,
+                    colorIndex: 0
+                });
+            }
+
+            // Espiral cônica principal da árvore
+            const treeParticles = 400;
+            for (let i = 0; i < treeParticles; i++) {
+                const t = i / treeParticles;
+                const y = treeOffsetY - 122 + t * 222;
+                const maxR = Math.pow(t, 0.92) * 98;
+                const angle = t * Math.PI * 26 + (Math.random() - 0.5) * 0.35;
+                const radius = maxR * (0.85 + Math.random() * 0.22);
+
+                points3D.push({
+                    type: 'tree',
+                    x: treeOffsetX + Math.cos(angle) * radius,
+                    y,
+                    z: Math.sin(angle) * radius,
+                    size: 1.45 + Math.random() * 1.85,
+                    phase: Math.random() * Math.PI * 2,
+                    colorIndex: i
+                });
+            }
+
+            // Guirlanda luminosa em espiral
+            const garlandPoints = 140;
+            for (let i = 0; i < garlandPoints; i++) {
+                const t = i / garlandPoints;
+                const y = treeOffsetY - 115 + t * 212;
+                const r = Math.pow(t, 0.92) * 101;
+                const angle = t * Math.PI * 10;
+                points3D.push({
+                    type: 'garland',
+                    x: treeOffsetX + Math.cos(angle) * r,
+                    y,
+                    z: Math.sin(angle) * r,
+                    size: 2.0,
+                    phase: i * 0.15,
+                    colorIndex: i
+                });
+            }
+
+            // Enfeites esféricos
+            const ornamentCount = 30;
+            for (let i = 0; i < ornamentCount; i++) {
+                const t = 0.18 + (i / ornamentCount) * 0.78;
+                const y = treeOffsetY - 120 + t * 218;
+                const r = Math.pow(t, 0.92) * 97;
+                const angle = i * 2.39996;
+                points3D.push({
+                    type: 'ornament',
+                    x: treeOffsetX + Math.cos(angle) * r,
+                    y,
+                    z: Math.sin(angle) * r,
+                    size: 4.2 + (i % 3) * 1.0,
+                    phase: Math.random() * Math.PI * 2,
+                    colorIndex: i
+                });
+            }
+
+            // ============================================================
+            // Modelo 3D Low-Poly da Raposinha Ruiva
+            // ============================================================
+            const foxOrigin = { x: 88, y: 106, z: 38 };
+            const foxScale = 1.25;
+
+            function createBoxFaces(cx, cy, cz, sx, sy, sz, color, part = 'body') {
+                const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+                const v = [
+                    [cx - hx, cy - hy, cz - hz], // 0
+                    [cx + hx, cy - hy, cz - hz], // 1
+                    [cx + hx, cy + hy, cz - hz], // 2
+                    [cx - hx, cy + hy, cz - hz], // 3
+                    [cx - hx, cy - hy, cz + hz], // 4
+                    [cx + hx, cy - hy, cz + hz], // 5
+                    [cx + hx, cy + hy, cz + hz], // 6
+                    [cx - hx, cy + hy, cz + hz]  // 7
+                ];
+                return [
+                    { verts: [v[4], v[5], v[6], v[7]], color, shade: 1.06, part }, // frente
+                    { verts: [v[1], v[0], v[3], v[2]], color, shade: 0.76, part }, // trás
+                    { verts: [v[0], v[4], v[7], v[3]], color, shade: 0.88, part }, // esquerda
+                    { verts: [v[5], v[1], v[2], v[6]], color, shade: 0.94, part }, // direita
+                    { verts: [v[0], v[1], v[5], v[4]], color, shade: 1.14, part }, // topo
+                    { verts: [v[3], v[7], v[6], v[2]], color, shade: 0.65, part }  // base
+                ];
+            }
+
+            function createPyramidFaces(baseCenter, bx, bz, topOffset, color, part = 'ear') {
+                const [cx, cy, cz] = baseCenter;
+                const [tx, ty, tz] = [cx + topOffset[0], cy + topOffset[1], cz + topOffset[2]];
+                const b0 = [cx - bx, cy, cz - bz];
+                const b1 = [cx + bx, cy, cz - bz];
+                const b2 = [cx + bx, cy, cz + bz];
+                const b3 = [cx - bx, cy, cz + bz];
+                const apex = [tx, ty, tz];
+                return [
+                    { verts: [b3, b2, apex], color, shade: 1.08, part }, // frente
+                    { verts: [b0, apex, b1], color, shade: 0.76, part }, // trás
+                    { verts: [b0, b3, apex], color, shade: 0.88, part }, // esquerda
+                    { verts: [b2, b1, apex], color, shade: 0.95, part }  // direita
+                ];
+            }
+
+            // Construção geométrica da raposinha sentada (coordenadas locais)
+            const foxFaces = [
+                // Base nevada iluminada sob a raposinha
+                ...createBoxFaces(0, 6, 0, 68, 12, 62, '#e2e8f0', 'snow'),
+
+                // Corpo ruivo sentado
+                ...createBoxFaces(0, -24, 0, 34, 42, 32, '#f97316', 'body'),
+                // Peito creme/branco
+                ...createBoxFaces(0, -20, 14.5, 22, 30, 6, '#fff7ed', 'body'),
+
+                // Patinhas dianteiras e traseiras
+                ...createBoxFaces(-11, -3, 14, 10, 8, 16, '#431407', 'body'),
+                ...createBoxFaces(11, -3, 14, 10, 8, 16, '#431407', 'body'),
+                ...createBoxFaces(-17, -7, -2, 8, 14, 16, '#ea580c', 'body'),
+                ...createBoxFaces(17, -7, -2, 8, 14, 16, '#ea580c', 'body'),
+
+                // Cachecol lilás natalino
+                ...createBoxFaces(0, -45, 0, 37, 8, 35, '#a855f7', 'body'),
+                ...createBoxFaces(12, -32, 17, 9, 20, 5, '#c084fc', 'body'),
+
+                // Cabeça triangular/esculpida
+                ...createBoxFaces(0, -64, 3, 38, 30, 32, '#f97316', 'head'),
+                // Bochechas brancas
+                ...createBoxFaces(-15, -56, 12, 12, 12, 16, '#fff7ed', 'head'),
+                ...createBoxFaces(15, -56, 12, 12, 12, 16, '#fff7ed', 'head'),
+                // Focinho delicado
+                ...createBoxFaces(0, -58, 22, 15, 11, 14, '#fff7ed', 'head'),
+                // Nariz preto brilhante
+                ...createBoxFaces(0, -59, 30, 7, 5, 4, '#18181b', 'head'),
+
+                // Olhinhos brilhantes
+                ...createBoxFaces(-10, -66, 19.5, 5.5, 6, 3, '#18181b', 'head'),
+                ...createBoxFaces(10, -66, 19.5, 5.5, 6, 3, '#18181b', 'head'),
+                ...createBoxFaces(-9, -68, 21.1, 2.2, 2.2, 1, '#ffffff', 'head'),
+                ...createBoxFaces(11, -68, 21.1, 2.2, 2.2, 1, '#ffffff', 'head'),
+
+                // Orelhas grandes com pontinhas escuras
+                ...createPyramidFaces([-13, -78, 2], 7.5, 6.5, [-4, -22, 1], '#ea580c', 'head'),
+                ...createPyramidFaces([-14, -77, 6.5], 4, 2, [-2.5, -14, 0], '#fed7aa', 'head'),
+                ...createPyramidFaces([-16, -93, 2.6], 3.2, 2.5, [-1.5, -8, 0], '#431407', 'head'),
+
+                ...createPyramidFaces([13, -78, 2], 7.5, 6.5, [4, -22, 1], '#ea580c', 'head'),
+                ...createPyramidFaces([14, -77, 6.5], 4, 2, [2.5, -14, 0], '#fed7aa', 'head'),
+                ...createPyramidFaces([16, -93, 2.6], 3.2, 2.5, [1.5, -8, 0], '#431407', 'head'),
+
+                // Cauda fofa com ponta branca (animada separadamente)
+                ...createBoxFaces(18, -14, -18, 16, 20, 22, '#ea580c', 'tail'),
+                ...createBoxFaces(24, -24, -29, 14, 20, 18, '#f97316', 'tail'),
+                ...createBoxFaces(27, -34, -36, 13, 14, 14, '#fff7ed', 'tail')
+            ];
+
+            // Transforma vértice local da raposinha para o espaço 3D da cena
+            function transformFoxVertex(vx, vy, vz, part) {
+                let lx = vx;
+                let ly = vy;
+                let lz = vz;
+
+                // Balanço fofo da cauda
+                if (part === 'tail') {
+                    const wagFreq = foxBounceTime > 0 ? 18 : 3.2;
+                    const wagAmp = foxBounceTime > 0 ? 9 : 4.5;
+                    lx += Math.sin(time * wagFreq) * wagAmp;
+                }
+
+                // Pulinho e inclinação da cabeça quando clicada
+                let bounceY = 0;
+                if (part !== 'snow') {
+                    if (foxBounceTime > 0) {
+                        bounceY = -Math.abs(Math.sin(foxBounceTime * Math.PI * 2)) * 22;
+                    } else {
+                        // Respiração suave
+                        bounceY = Math.sin(time * 2.2) * 1.4;
+                    }
+                }
+
+                // Rotação leve para a raposinha olhar para a frente/visitante
+                const localRotY = -0.25;
+                const cosL = Math.cos(localRotY);
+                const sinL = Math.sin(localRotY);
+                const rx = lx * cosL - lz * sinL;
+                const rz = lx * sinL + lz * cosL;
+
+                return {
+                    x: foxOrigin.x + rx * foxScale,
+                    y: foxOrigin.y + (ly + bounceY) * foxScale,
+                    z: foxOrigin.z + rz * foxScale
+                };
+            }
+
+            // Desenha estrela 3D cintilante no topo da árvore
+            function drawStar3D() {
+                const top = project(treeOffsetX, treeOffsetY - 134, 0);
+                const pulse = 1 + Math.sin(time * 3.5) * 0.12;
+                const outerR = 16 * top.scale * pulse;
+                const innerR = 6.5 * top.scale * pulse;
+
+                ctx.save();
+                ctx.translate(top.sx, top.sy);
+                if (glowEnabled) {
+                    ctx.shadowColor = '#fbbf24';
+                    ctx.shadowBlur = 24;
+                }
+
+                ctx.beginPath();
+                for (let i = 0; i < 10; i++) {
+                    const r = i % 2 === 0 ? outerR : innerR;
+                    const a = (i * Math.PI) / 5 - Math.PI / 2;
+                    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+                    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+                }
+                ctx.closePath();
+
+                const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, outerR);
+                grad.addColorStop(0, '#fefce8');
+                grad.addColorStop(0.55, '#fbbf24');
+                grad.addColorStop(1, '#d97706');
+                ctx.fillStyle = grad;
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Dispara celebração da raposinha 3D
+            function triggerFoxCelebration(clientX, clientY) {
+                foxBounceTime = 1.0;
+
+                const symbols = ['🧡', '✨', '💜', '⭐', '🦊'];
+                for (let i = 0; i < 7; i++) {
+                    const p = document.createElement('span');
+                    p.className = 'floating-particle';
+                    p.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+                    p.style.left = `${clientX}px`;
+                    p.style.top = `${clientY - 10}px`;
+                    p.style.setProperty('--drift', `${(Math.random() - 0.5) * 100}px`);
+                    document.body.appendChild(p);
+                    setTimeout(() => p.remove(), 1200);
+                }
+
+                document.getElementById('foxToast').textContent = foxMessages[foxClickCount % foxMessages.length];
+                foxClickCount++;
+            }
+
+            // Loop principal de renderização 3D
+            function renderScene() {
+                time += 0.02;
+                if (foxBounceTime > 0) {
+                    foxBounceTime = Math.max(0, foxBounceTime - 0.028);
+                }
+
+                if (!isDragging && autoSpin) {
+                    angleY += velocityY;
+                    velocityY += (0.0085 - velocityY) * 0.04;
+                }
+
+                ctx.clearRect(0, 0, width, height);
+
+                // Brilho sutil sob a cena inteira
+                const floorCenter = project(0, 114, 0);
+                const baseGlow = ctx.createRadialGradient(
+                    floorCenter.sx, floorCenter.sy, 10,
+                    floorCenter.sx, floorCenter.sy, width * 0.44
+                );
+                baseGlow.addColorStop(0, currentTheme === 'classic' ? 'rgba(251,191,36,0.16)' : 'rgba(192,132,252,0.22)');
+                baseGlow.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = baseGlow;
+                ctx.beginPath();
+                ctx.ellipse(floorCenter.sx, floorCenter.sy, width * 0.44, height * 0.09, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Atualiza área de clique da raposinha 3D na tela
+                const foxCenter = project(foxOrigin.x, foxOrigin.y - 45, foxOrigin.z);
+                foxScreenBounds = {
+                    cx: foxCenter.sx,
+                    cy: foxCenter.sy,
+                    r: 68 * foxCenter.scale
+                };
+
+                const palette = themePalettes[currentTheme] || themePalettes['lilac-gold'];
+                const drawList = [];
+
+                // Adiciona partículas da árvore
+                for (let i = 0; i < points3D.length; i++) {
+                    const p = points3D[i];
+                    const pr = project(p.x, p.y, p.z);
+                    drawList.push({
+                        kind: 'point',
+                        z: pr.z,
+                        p,
+                        pr
+                    });
+                }
+
+                // Adiciona facetas 3D da raposinha
+                for (let i = 0; i < foxFaces.length; i++) {
+                    const f = foxFaces[i];
+                    const projectedVerts = [];
+                    let avgZ = 0;
+                    for (let j = 0; j < f.verts.length; j++) {
+                        const [vx, vy, vz] = f.verts[j];
+                        const world = transformFoxVertex(vx, vy, vz, f.part);
+                        const pr = project(world.x, world.y, world.z);
+                        projectedVerts.push(pr);
+                        avgZ += pr.z;
+                    }
+                    drawList.push({
+                        kind: 'face',
+                        z: avgZ / f.verts.length,
+                        verts: projectedVerts,
+                        color: f.color,
+                        shade: f.shade,
+                        part: f.part
+                    });
+                }
+
+                // Ordena por profundidade (painter's algorithm)
+                drawList.sort((a, b) => b.z - a.z);
+
+                for (let i = 0; i < drawList.length; i++) {
+                    const item = drawList[i];
+
+                    if (item.kind === 'point') {
+                        const p = item.p;
+                        const pr = item.pr;
+                        const twinkle = 0.72 + Math.sin(time * 2.8 + p.phase) * 0.28;
+                        const alpha = Math.min(1, Math.max(0.25, (pr.scale * 0.9) * twinkle));
+
+                        let color = '#ffffff';
+                        if (p.type === 'trunk') color = '#6b3e26';
+                        else if (p.type === 'tree') color = palette.tree[p.colorIndex % palette.tree.length];
+                        else if (p.type === 'garland') color = palette.garland;
+                        else if (p.type === 'ornament') color = palette.ornaments[p.colorIndex % palette.ornaments.length];
+
+                        ctx.save();
+                        ctx.globalAlpha = p.type === 'trunk' ? 0.85 : alpha;
+                        if (glowEnabled && p.type !== 'trunk') {
+                            ctx.shadowColor = color;
+                            ctx.shadowBlur = p.type === 'ornament' ? 14 : (p.type === 'garland' ? 10 : 8);
+                        }
+
+                        const r = Math.max(0.8, p.size * pr.scale * (p.type === 'tree' ? (0.85 + twinkle * 0.25) : 1));
+                        ctx.beginPath();
+                        ctx.arc(pr.sx, pr.sy, r, 0, Math.PI * 2);
+                        ctx.fillStyle = color;
+                        ctx.fill();
+
+                        if (p.type === 'ornament') {
+                            ctx.shadowBlur = 0;
+                            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+                            ctx.beginPath();
+                            ctx.arc(pr.sx - r * 0.3, pr.sy - r * 0.3, r * 0.28, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                        ctx.restore();
+                    } else {
+                        // Desenha faceta 3D da raposinha
+                        const v = item.verts;
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.moveTo(v[0].sx, v[0].sy);
+                        for (let k = 1; k < v.length; k++) {
+                            ctx.lineTo(v[k].sx, v[k].sy);
+                        }
+                        ctx.closePath();
+
+                        const shaded = shadeHex(item.color, item.shade);
+                        ctx.fillStyle = shaded;
+                        if (glowEnabled && item.part === 'snow') {
+                            ctx.shadowColor = '#c084fc';
+                            ctx.shadowBlur = 12;
+                        }
+                        ctx.fill();
+                        ctx.strokeStyle = shaded;
+                        ctx.lineWidth = 0.6;
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
+
+                drawStar3D();
+                requestAnimationFrame(renderScene);
+            }
+
+            // Interação de arrastar e clicar na raposinha 3D
+            const startDrag = (clientX) => {
+                isDragging = true;
+                dragMoved = false;
+                lastX = clientX;
+            };
+            const moveDrag = (clientX) => {
+                if (!isDragging) return;
+                const dx = clientX - lastX;
+                if (Math.abs(dx) > 2) dragMoved = true;
+                lastX = clientX;
+                angleY += dx * 0.01;
+                velocityY = dx * 0.0025;
+            };
+            const endDrag = () => {
+                isDragging = false;
+            };
+
+            const checkFoxClick = (clientX, clientY) => {
+                const rect = treeCanvas.getBoundingClientRect();
+                const lx = clientX - rect.left;
+                const ly = clientY - rect.top;
+                const dist = Math.hypot(lx - foxScreenBounds.cx, ly - foxScreenBounds.cy);
+                if (dist <= foxScreenBounds.r * 1.15) {
+                    triggerFoxCelebration(clientX, clientY);
+                }
+            };
+
+            treeCanvas.addEventListener('mousedown', (e) => startDrag(e.clientX));
+            window.addEventListener('mousemove', (e) => moveDrag(e.clientX));
+            window.addEventListener('mouseup', (e) => {
+                if (isDragging && !dragMoved) {
+                    checkFoxClick(e.clientX, e.clientY);
+                }
+                endDrag();
+            });
+
+            treeCanvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) startDrag(e.touches[0].clientX);
+            }, { passive: true });
+            window.addEventListener('touchmove', (e) => {
+                if (isDragging && e.touches.length > 0) moveDrag(e.touches[0].clientX);
+            }, { passive: true });
+            window.addEventListener('touchend', (e) => {
+                if (isDragging && !dragMoved && e.changedTouches.length > 0) {
+                    checkFoxClick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+                }
+                endDrag();
+            });
+
+            resizeTreeCanvas();
+            requestAnimationFrame(renderScene);
+
+            // ============================================================
+            // 3. Controles Inferiores
+            // ============================================================
+            const themeBtns = document.querySelectorAll('.theme-btn');
+            themeBtns.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    themeBtns.forEach((b) => b.classList.remove('btn-active'));
+                    btn.classList.add('btn-active');
+                    currentTheme = btn.dataset.theme;
+                });
+            });
+
+            const toggleSnowBtn = document.getElementById('toggleSnowBtn');
+            toggleSnowBtn.addEventListener('click', () => {
+                snowEnabled = !snowEnabled;
+                toggleSnowBtn.classList.toggle('btn-active', snowEnabled);
+                toggleSnowBtn.innerHTML = snowEnabled ? '<span>❄️</span> Neve: ON' : '<span>❄️</span> Neve: OFF';
+            });
+
+            const toggleGlowBtn = document.getElementById('toggleGlowBtn');
+            toggleGlowBtn.addEventListener('click', () => {
+                glowEnabled = !glowEnabled;
+                toggleGlowBtn.classList.toggle('btn-active', glowEnabled);
+                toggleGlowBtn.innerHTML = glowEnabled ? '<span>🌟</span> Brilho: ON' : '<span>🌟</span> Brilho: OFF';
+            });
+
+            const toggleSpinBtn = document.getElementById('toggleSpinBtn');
+            toggleSpinBtn.addEventListener('click', () => {
+                autoSpin = !autoSpin;
+                toggleSpinBtn.classList.toggle('btn-active', autoSpin);
+                toggleSpinBtn.innerHTML = autoSpin ? '<span>🔄</span> Girar: ON' : '<span>⏸️</span> Girar: OFF';
+            });
+
+            // ============================================================
+            // 4. Alternar entre Cena 3D e Modo Terminal Python
+            // ============================================================
+            const toggleViewBtn = document.getElementById('toggleViewBtn');
+            const viewBtnLabel = document.getElementById('viewBtnLabel');
+            const treeView = document.getElementById('treeView');
+            const codeView = document.getElementById('codeView');
+            let showingCode = false;
+
+            toggleViewBtn.addEventListener('click', () => {
+                showingCode = !showingCode;
+                treeView.classList.toggle('hidden', showingCode);
+                codeView.classList.toggle('hidden', !showingCode);
+                viewBtnLabel.textContent = showingCode ? 'Ver Cena 3D' : 'Modo Terminal Python';
+                if (!showingCode) resizeTreeCanvas();
+            });
+
+            // ============================================================
+            // 5. Modal da Mensagem Especial
+            // ============================================================
+            const messageModal = document.getElementById('messageModal');
+            document.getElementById('openMessageBtn').addEventListener('click', () => {
+                messageModal.classList.remove('hidden');
+            });
+            const closeModal = () => messageModal.classList.add('hidden');
+            document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+            document.getElementById('closeModalBtn2').addEventListener('click', closeModal);
+            messageModal.addEventListener('click', (e) => {
+                if (e.target === messageModal) closeModal();
+            });
+        });
+    </script>
+</body>
+</html>
